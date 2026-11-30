@@ -1,0 +1,7 @@
+{
+  "train_rows": 92026,
+  "test_rows": 23010,
+  "train_patients": 2562,
+  "test_patients": 650,
+  "patients_in_both": 0
+}

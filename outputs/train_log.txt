@@ -1,0 +1,49 @@
+Split: {'train_rows': 92026, 'test_rows': 23010, 'train_patients': 2562, 'test_patients': 650, 'patients_in_both': 0}
+Train class %: [15.2, 11.6, 26.0, 47.2]
+Test  class %: [15.2, 11.6, 26.0, 47.2]
+[CV] Baseline (majority class)    acc=0.472 bal_acc=0.250 macroF1=0.160 (2s)
+[CV] Logistic Regression          acc=0.515 bal_acc=0.488 macroF1=0.464 (5s)
+[CV] Gaussian Naive Bayes         acc=0.523 bal_acc=0.449 macroF1=0.450 (2s)
+[CV] K-Nearest Neighbours         acc=0.543 bal_acc=0.433 macroF1=0.430 (16s)
+[CV] Decision Tree                acc=0.493 bal_acc=0.464 macroF1=0.451 (7s)
+[CV] Random Forest                acc=0.559 bal_acc=0.485 macroF1=0.480 (94s)
+[CV] Extra Trees                  acc=0.532 bal_acc=0.475 macroF1=0.468 (33s)
+[CV] Hist Gradient Boosting       acc=0.533 bal_acc=0.491 macroF1=0.481 (34s)
+[CV] XGBoost                      acc=0.538 bal_acc=0.491 macroF1=0.482 (38s)
+[CV] Neural Network (MLP)         acc=0.553 bal_acc=0.452 macroF1=0.448 (61s)
+
+Tuning: ['XGBoost', 'Hist Gradient Boosting']
+[TUNE] XGBoost: macroF1=0.488 {'model__subsample': 0.7, 'model__n_estimators': 200, 'model__min_child_weight': 1, 'model__max_depth': 4, 'model__learning_rate': 0.05, 'model__colsample_bytree': 0.6} (226s)
+[TUNE] Hist Gradient Boosting: macroF1=0.486 {'model__min_samples_leaf': 20, 'model__max_leaf_nodes': 15, 'model__max_iter': 400, 'model__learning_rate': 0.03, 'model__l2_regularization': 0.0} (505s)
+
+Final model chosen by CV macro-F1: XGBoost (tuned)
+
+TEST results (held-out patients):
+                          model  accuracy  balanced_acc  macro_f1  weighted_f1  roc_auc_ovr  quad_kappa  within_1_class
+               XGBoost (tuned)     0.533         0.497     0.484        0.548        0.773       0.609           0.878
+                       XGBoost     0.533         0.492     0.482        0.546        0.768       0.600           0.875
+        Hist Gradient Boosting     0.530         0.494     0.481        0.544        0.768       0.597           0.874
+                 Random Forest     0.559         0.484     0.480        0.556        0.773       0.611           0.879
+Hist Gradient Boosting (tuned)     0.528         0.491     0.479        0.542        0.771       0.603           0.876
+                   Extra Trees     0.528         0.479     0.469        0.535        0.757       0.575           0.863
+           Logistic Regression     0.512         0.478     0.456        0.522        0.754       0.560           0.846
+          Gaussian Naive Bayes     0.537         0.454     0.453        0.534        0.733       0.549           0.851
+                 Decision Tree     0.500         0.468     0.452        0.515        0.738       0.554           0.846
+          Neural Network (MLP)     0.555         0.445     0.441        0.529        0.755       0.550           0.851
+          K-Nearest Neighbours     0.538         0.435     0.434        0.517        0.731       0.537           0.850
+     Baseline (majority class)     0.472         0.250     0.160        0.302        0.500       0.000           0.731
+
+Classification report (final model):
+               precision    recall  f1-score   support
+
+        0-35      0.564     0.596     0.579      3506
+       36-52      0.232     0.387     0.290      2674
+       53-69      0.378     0.359     0.368      5976
+        ge70      0.764     0.645     0.700     10854
+
+    accuracy                          0.533     23010
+   macro avg      0.484     0.497     0.484     23010
+weighted avg      0.571     0.533     0.548     23010
+
+
+Saved model + GUI info. DONE.

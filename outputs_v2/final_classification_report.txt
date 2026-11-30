@@ -1,0 +1,12 @@
+Final model: XGBoost (tuned) (v2, with history features)
+
+              precision    recall  f1-score   support
+
+        0-35      0.608     0.663     0.634      3506
+       36-52      0.304     0.436     0.358      2674
+       53-69      0.477     0.430     0.452      5976
+        ge70      0.775     0.712     0.742     10854
+
+    accuracy                          0.599     23010
+   macro avg      0.541     0.560     0.547     23010
+weighted avg      0.617     0.599     0.606     23010

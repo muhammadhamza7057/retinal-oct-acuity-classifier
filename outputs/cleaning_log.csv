@@ -1,0 +1,7 @@
+step,rows_before,rows_after,rows_removed,why
+Remove exact duplicate rows,169716,169139,577,identical rows = repeated records
+Fill missing demographics from same patient,169139,169139,0,Gender/ethnicity/first-treated-eye/age group are fixed per patient
+Remove rows with missing grouped_VA,169139,141530,27609,no label to learn from
+Remove rows with missing OCT volumes,141530,115332,26198,all 8 volumes are missing together; imputing would invent the whole scan
+Remove failed segmentations (NSR<1M or RPE<100k voxels),115332,115036,296,"tiny retina/RPE volume = segmentation failure, not a real eye"
+Remove negative volumes,115036,115036,0,volumes cannot be negative

@@ -1,0 +1,231 @@
+%% Project report -- IEEE double-column format (IEEEtran, journal mode).
+%% Compile with:  pdflatex main.tex  (run twice).  Works on Overleaf out of the box.
+%% To use the official IEEE Access class instead, copy everything between
+%% \begin{abstract} and \end{thebibliography} into the "IEEE Access" Overleaf template.
+\documentclass[journal]{IEEEtran}
+\usepackage{cite}
+\usepackage{amsmath,amssymb}
+\usepackage{graphicx}
+\usepackage{booktabs}
+\usepackage{textcomp}
+\usepackage{xcolor}
+\usepackage{url}
+\def\BibTeX{{\rm B\kern-.05em{\sc i\kern-.025em b}\kern-.08em T\kern-.1em\lower.7ex\hbox{E}\kern-.125em X}}
+
+\begin{document}
+
+\title{Predicting Visual Acuity Groups in Neovascular Age-Related Macular Degeneration from OCT Biomarkers and Visit History}
+
+\author{\IEEEauthorblockN{Author One\IEEEauthorrefmark{1}, Author Two\IEEEauthorrefmark{1}}
+\IEEEauthorblockA{\IEEEauthorrefmark{1}Department of Software Engineering, Bahria University, Islamabad, Pakistan\\
+Email: \{enrollment1, enrollment2\}@student.bahria.edu.pk}}
+
+\maketitle
+
+\begin{abstract}
+Neovascular age-related macular degeneration (nAMD) is treated with repeated eye injections, and at every visit the clinic records an optical coherence tomography (OCT) scan and a visual acuity (VA) score. We study whether the VA group of an eye can be predicted from quantitative OCT biomarkers. Using a longitudinal cohort of 115{,}036 visits from 3{,}212 patients, we cast the task as a four-class classification problem (0--35, 36--52, 53--69 and $\geq$70 ETDRS letters) and compare ten classifiers under a strict patient-wise split in which no patient appears in both training and test data. A baseline that treats every visit independently reaches 53.3\% accuracy and a macro-F1 of 0.484. Because the data are longitudinal, we add five history features computed only from a patient's earlier visits: the previous VA group, the visit number, the days since the previous visit, and the change in three key biomarkers. A tuned XGBoost model with these features reaches 59.9\% accuracy, a macro-F1 of 0.547, a one-vs-rest ROC-AUC of 0.816 and a quadratic weighted kappa of 0.642 on 650 unseen patients, and it predicts the true group or an adjacent one for 88.3\% of visits. The previous VA group is by far the most informative feature. We also provide a browser-based interface for the final model.
+\end{abstract}
+
+\begin{IEEEkeywords}
+age-related macular degeneration, optical coherence tomography, visual acuity, multi-class classification, gradient boosting, longitudinal data.
+\end{IEEEkeywords}
+
+\section{Introduction}
+\IEEEPARstart{A}{ge-related} macular degeneration (AMD) damages the macula, the central part of the retina used for reading and recognising faces. In its neovascular (``wet'') form, abnormal vessels leak fluid beneath and within the retina, and central vision can fall quickly. Patients are treated with repeated anti-VEGF injections and return many times; at each visit an OCT scan is acquired and visual acuity is measured with an ETDRS letter chart.
+
+Modern segmentation software can turn an OCT scan into volumes of clinically meaningful structures such as intraretinal fluid (IRF), subretinal fluid (SRF), subretinal hyperreflective material (SHRM) and pigment epithelial detachment (PED). It is natural to ask how much of a patient's vision level these numbers explain. A model that does so could support decision making and clarify which biomarkers matter most.
+
+This paper makes three contributions. (i) We build and evaluate a four-class VA classifier with ten algorithms under a patient-wise protocol that prevents leakage between visits of the same patient. (ii) We show that the baseline of treating each visit as independent discards the longitudinal structure of the data, and that five leak-free history features raise accuracy from 53.3\% to 59.9\% and macro-F1 from 0.484 to 0.547. (iii) We release a reproducible pipeline with separate training and testing scripts and a web-based prediction interface.
+
+\section{Related Work}
+Moraes \emph{et al.} quantified seven OCT biomarkers (IRF, SRF, PED, SHRM, hyperreflective foci, neurosensory retina and RPE) in eyes receiving nAMD treatment and described how they change over 12 months of treatment \cite{moraes2024}. That study characterises biomarker dynamics; it does not train a VA classifier, so it provides no accuracy figure for our task. The dataset used here is associated with this line of work, but its cohort (3{,}212 patients) is larger than the 1{,}801 patients reported there, so we do not treat the two as identical.
+
+Schlosser \emph{et al.} proposed a multistage machine-learning system for VA prediction on real-life patient data that uses the patient's VA history together with OCT information \cite{schlosser2024}. They classify VA progression into three groups and report a macro-F1 of 69\%, compared with roughly 50--58\% for ophthalmologists on the same task. Their result supports the central idea of our work, that a patient's own VA history is a very strong predictor. The tasks differ, however: they predict a three-class trend from several earlier VA examinations, whereas we predict one of four absolute VA bands from, at most, the single previous visit. Their figure is therefore a context for our results rather than a like-for-like benchmark.
+
+\section{Dataset}
+\subsection{Description}
+Each row of \texttt{AMD\_longitudinal\_MEH\_v4.csv} is one visit of one eye. The inputs are eight OCT volumes in voxels (neurosensory retina, RPE, IRF, SRF, SHRM and three PED types: drusenoid, serous and fibrovascular), the eye, the first-treated eye, gender, ethnicity group, age group, and the days since baseline. The target is the VA group in ETDRS letters: 0--35, 36--52, 53--69 and $\geq$70 (ordered from worst to best).
+
+\subsection{Cleaning}
+Table~\ref{tab:clean} lists the cleaning steps. Missing demographics were filled from other rows of the same patient. Rows with no VA label or with all OCT volumes missing were removed rather than imputed, because imputing would invent an entire scan. Rows with implausibly small neurosensory (below $10^6$ voxels) or RPE (below $10^5$ voxels) volume were treated as segmentation failures and removed. The final table has 115{,}036 visits from 3{,}212 patients; 99.5\% of patients have at least two visits and the median is 31 visits per patient.
+
+\begin{table}[!t]
+\caption{Data cleaning steps and rows remaining.}
+\label{tab:clean}
+\centering
+\small
+\begin{tabular}{lr}
+\toprule
+Step & Rows after \\
+\midrule
+Raw file & 169{,}716 \\
+Remove exact duplicates & 169{,}139 \\
+Remove rows without VA label & 141{,}530 \\
+Remove rows without OCT volumes & 115{,}332 \\
+Remove failed segmentations & 115{,}036 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\subsection{Class balance}
+The classes are imbalanced (Fig.~\ref{fig:target}): $\geq$70 letters makes up 47.2\% of visits, 53--69 makes up 26.0\%, 0--35 makes up 15.2\% and 36--52 only 11.6\%. Always predicting the majority class therefore gives 47.2\% accuracy but a macro-F1 of only 0.160, which is why we report macro-F1 and balanced accuracy in addition to accuracy.
+
+\begin{figure}[!t]
+\centering
+\includegraphics[width=\columnwidth]{figures/target_distribution.png}
+\caption{Distribution of the four VA groups.}
+\label{fig:target}
+\end{figure}
+
+\subsection{Patient-wise train/test split}
+Visits of the same patient are strongly correlated, so a random row split would let the model memorise patients and inflate the score. We therefore split by patient with a stratified group split (seed 42): 2{,}562 patients (92{,}026 visits) for training (\texttt{Train.csv}) and 650 patients (23{,}010 visits) for testing (\texttt{Test.csv}). The scripts assert that no patient appears in both files. Model selection used only cross-validation on the training patients; the test set was used once for final reporting.
+
+\section{Methodology}
+\subsection{Preprocessing and feature engineering}
+Volumes were median-imputed, log-transformed with $\log(1+x)$ to reduce heavy tails, and standardised. Age group was ordinal-encoded, other categorical variables were one-hot encoded, and all statistics were fitted on training data only. We added the total fluid (IRF + SRF), the total PED volume (sum of the three PED types), two ratios (total fluid and RPE divided by neurosensory volume) and an indicator of whether the row is the first-treated eye, the other eye, or both.
+
+\subsection{History features}
+The baseline pipeline uses 14 raw inputs per visit and ignores the order of visits. For each visit we add five features computed only from the \emph{same patient's earlier} visits, sorted by time: the VA group at the previous visit (\texttt{prev\_VA}), the visit number, the days since the previous visit, and the change (current minus previous) in SHRM, RPE and IRF. These three biomarkers were the most important volumes in the baseline model. A patient's first visit receives a sentinel value (\texttt{None (first visit)}, zero days and zero changes). Because a feature never looks at later rows or at other patients, it cannot leak test information, and it corresponds to what a clinician knows at a follow-up appointment. A ``previous visit'' means the previous usable record after cleaning.
+
+\subsection{Models}
+We compared ten classifiers: a majority-class baseline, logistic regression, Gaussian naive Bayes, $k$-nearest neighbours, a decision tree, random forest, extra trees, histogram gradient boosting, XGBoost \cite{xgboost} and a multilayer perceptron, all implemented with scikit-learn \cite{sklearn} or XGBoost. Class imbalance was handled with balanced class weights. Each model was evaluated with five-fold stratified group cross-validation on the training patients. The two best boosting models were then tuned with 10-iteration randomised search (three-fold group cross-validation, macro-F1 objective). The final model was chosen by cross-validated macro-F1 only: XGBoost with 200 trees, maximum depth 8, learning rate 0.03, minimum child weight 20, subsample 0.7 and column subsample 0.6.
+
+\subsection{Evaluation metrics}
+Besides accuracy, we report the macro-averaged F1,
+\begin{equation}
+\text{macro-F1}=\frac{1}{K}\sum_{k=1}^{K}\frac{2P_kR_k}{P_k+R_k},
+\end{equation}
+with $K=4$ classes and per-class precision $P_k$ and recall $R_k$, together with balanced accuracy, one-vs-rest ROC-AUC, the quadratic weighted Cohen's kappa (which penalises errors by their distance on the ordered scale) and the fraction of predictions within one class of the truth.
+
+\section{Results}
+\subsection{Model comparison}
+Table~\ref{tab:models} shows that gradient boosting models are best, and that with history features the tree ensembles clearly outperform linear and instance-based models. Cross-validation and test scores agree closely, which suggests the models are not overfitted to the training patients. After tuning, histogram gradient boosting scored marginally higher than XGBoost on the test set (macro-F1 0.550 against 0.547); the XGBoost model was nevertheless kept because the selection rule used only training cross-validation, and the difference is within the noise of a single split.
+
+\begin{table}[!t]
+\caption{Model comparison with history features. CV: five-fold group cross-validation on training patients; Test: 650 unseen patients.}
+\label{tab:models}
+\centering
+\small
+\setlength{\tabcolsep}{3pt}
+\begin{tabular}{lcccc}
+\toprule
+ & \multicolumn{2}{c}{CV} & \multicolumn{2}{c}{Test} \\
+Model & Acc. & mF1 & Acc. & mF1 \\
+\midrule
+Majority baseline & 0.472 & 0.160 & 0.472 & 0.160 \\
+Gaussian naive Bayes & 0.530 & 0.447 & 0.539 & 0.449 \\
+$k$-NN & 0.567 & 0.459 & 0.563 & 0.459 \\
+Logistic regression & 0.531 & 0.481 & 0.527 & 0.473 \\
+Decision tree & 0.545 & 0.501 & 0.545 & 0.497 \\
+MLP & 0.590 & 0.502 & 0.589 & 0.508 \\
+Extra trees & 0.577 & 0.513 & 0.579 & 0.516 \\
+Random forest & 0.605 & 0.535 & 0.607 & 0.535 \\
+Hist. grad. boosting & 0.598 & 0.547 & 0.595 & 0.544 \\
+XGBoost & 0.603 & 0.551 & 0.596 & 0.543 \\
+\textbf{XGBoost (tuned)} & -- & 0.552 & \textbf{0.599} & \textbf{0.547} \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\subsection{Effect of history features}
+Table~\ref{tab:ab} compares the final model with and without the history features on identical data, split, models and protocol. All metrics improve; the largest gains are in accuracy and macro-F1, and the hardest class (36--52 letters) improves from an F1 of 0.290 to 0.358.
+
+\begin{table}[!t]
+\caption{Baseline (no history) versus history features, final tuned XGBoost on the test patients.}
+\label{tab:ab}
+\centering
+\small
+\begin{tabular}{lccc}
+\toprule
+Metric & No history & History & Change \\
+\midrule
+Accuracy & 0.533 & 0.599 & +0.066 \\
+Macro-F1 & 0.484 & 0.547 & +0.063 \\
+Weighted F1 & 0.548 & 0.606 & +0.058 \\
+Balanced accuracy & 0.497 & 0.560 & +0.063 \\
+ROC-AUC (OvR) & 0.773 & 0.816 & +0.043 \\
+Quadratic kappa & 0.609 & 0.642 & +0.033 \\
+Within one class & 0.878 & 0.883 & +0.005 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\subsection{Per-class performance}
+Table~\ref{tab:class} and Fig.~\ref{fig:cm} show that the extreme groups are predicted best (F1 of 0.634 for 0--35 and 0.742 for $\geq$70), while the two middle groups are hardest. The 36--52 group is a small minority (11.6\%) lying between two larger groups, and most of its errors fall in neighbouring classes. Misclassifications are mostly to adjacent groups, which are milder errors than distant ones; this is reflected in the 88.3\% within-one-class rate.
+
+\begin{table}[!t]
+\caption{Per-class results of the final model on the test set (support in visits).}
+\label{tab:class}
+\centering
+\small
+\begin{tabular}{lcccc}
+\toprule
+VA group & Precision & Recall & F1 & Support \\
+\midrule
+0--35 & 0.608 & 0.663 & 0.634 & 3{,}506 \\
+36--52 & 0.304 & 0.436 & 0.358 & 2{,}674 \\
+53--69 & 0.477 & 0.430 & 0.452 & 5{,}976 \\
+$\geq$70 & 0.775 & 0.712 & 0.742 & 10{,}854 \\
+\midrule
+Macro average & 0.541 & 0.560 & 0.547 & 23{,}010 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{figure*}[!t]
+\centering
+\includegraphics[width=0.8\textwidth]{figures/confusion_matrix.png}
+\caption{Confusion matrix of the final model on unseen patients (left: counts; right: row-normalised, i.e.\ recall).}
+\label{fig:cm}
+\end{figure*}
+
+\begin{figure}[!t]
+\centering
+\includegraphics[width=\columnwidth]{figures/roc_curves.png}
+\caption{One-vs-rest ROC curves of the final model.}
+\label{fig:roc}
+\end{figure}
+
+The one-vs-rest ROC curves in Fig.~\ref{fig:roc} lie well above the diagonal for all four groups (macro AUC 0.816).
+
+\subsection{Feature importance}
+We measured permutation importance as the drop in macro-F1 when one input is shuffled (Fig.~\ref{fig:imp}). The previous VA group is by far the most important input (0.122), more than three times the next feature, the eye (0.035). The change in SHRM (0.029), the first-treated eye (0.026), RPE (0.020) and SHRM (0.019) follow. The PED volumes contribute little. This agrees with the clinical intuition that vision rarely changes sharply between consecutive visits, and with the emphasis on VA history in \cite{schlosser2024}.
+
+\begin{figure}[!t]
+\centering
+\includegraphics[width=\columnwidth]{figures/feature_importance.png}
+\caption{Permutation importance of the inputs (drop in macro-F1).}
+\label{fig:imp}
+\end{figure}
+
+\subsection{Web interface}
+The final model is served by a Streamlit web application. The user enters the patient information, the eight OCT volumes and, optionally, the visit history; the application returns the probability of each VA group. Choosing \texttt{None (first visit)} for the previous VA disables the history inputs and uses the sentinel values described above, in which case the predicted probabilities are, as expected, much less peaked.
+
+\section{Discussion and Limitations}
+Our macro-F1 of 0.547 is below the 69\% reported in \cite{schlosser2024}, but the tasks differ in three ways: they predict a three-class progression trend, whereas we predict four absolute bands; they use several previous VA examinations, whereas we use one; and our 36--52 group is a hard minority class between two larger neighbours. The comparison is therefore indicative only.
+
+Limitations are as follows. (i) The reported scores come from one patient-wise split with one random seed and no confidence interval, so small differences between top models are not significant. (ii) The history features need the previous visit's VA group, so they help only for returning patients; for a first visit the model falls back on the scan alone. (iii) Only the immediately preceding visit is used. (iv) The model has not been validated externally, and VA also depends on factors that an OCT scan cannot show. The system is an educational prototype and not a medical device.
+
+\textbf{Future work.} Promising extensions are using several earlier visits and rolling trends of the biomarkers, ordinal classification methods that respect the order of the VA groups, additional boosting libraries such as LightGBM and CatBoost, and repeated patient-wise splits to report confidence intervals.
+
+\section{Conclusion}
+We built a four-class VA classifier for nAMD from OCT biomarkers under a leak-free patient-wise protocol. Treating visits as independent limited accuracy to 53.3\%. Adding the patient's own history, namely the previous VA group, the time since the previous visit and the recent change in key biomarkers, raised accuracy to 59.9\%, macro-F1 to 0.547 and ROC-AUC to 0.816 on unseen patients, and the previous VA group was by far the most informative feature. The code, \texttt{Train.csv}, \texttt{Test.csv}, the trained checkpoint and the web interface are provided so that all results can be reproduced.
+
+\section*{Acknowledgment}
+The authors thank their course instructor for guidance on this project. Generative AI tools were used for code and writing assistance as permitted by the course instructions, and the authors reviewed, tested and take responsibility for all content.
+
+\begin{thebibliography}{1}
+\bibitem{moraes2024}
+G.~Moraes, R.~Struyven, S.~K. Wagner, T.~Liu, D.~Chong, A.~Abbas, R.~Chopra, P.~J. Patel, K.~Balaskas, T.~D.~L. Keenan, and P.~A. Keane, ``Quantifying changes on OCT in eyes receiving treatment for neovascular age-related macular degeneration,'' \emph{Ophthalmology Science}, vol.~4, no.~6, Art. no.~100570, 2024, doi: 10.1016/j.xops.2024.100570.
+
+\bibitem{schlosser2024}
+T.~Schlosser, F.~Beuth, T.~Meyer, A.~S. Kumar, G.~Stolze, O.~Furashova, K.~Engelmann, and D.~Kowerko, ``Visual acuity prediction on real-life patient data using a machine learning based multistage system,'' 2024, arXiv:2204.11970, doi: 10.1038/s41598-024-54482-2.
+
+\bibitem{xgboost}
+T.~Chen and C.~Guestrin, ``XGBoost: A scalable tree boosting system,'' in \emph{Proc. 22nd ACM SIGKDD Int. Conf. Knowledge Discovery and Data Mining}, 2016, pp. 785--794.
+
+\bibitem{sklearn}
+F.~Pedregosa \emph{et al.}, ``Scikit-learn: Machine learning in Python,'' \emph{J. Mach. Learn. Res.}, vol.~12, pp. 2825--2830, 2011.
+\end{thebibliography}
+
+\end{document}
