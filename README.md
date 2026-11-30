@@ -1,3 +1,4 @@
+<<<<<<< HEAD
 # AMD Visual Acuity Group Classification (Machine Learning Lab Project)
 
 Goal: predict `grouped_VA` (0-35, 36-52, 53-69, ge70 ETDRS letters) from OCT biomarkers + patient data.
@@ -30,3 +31,7 @@ Moraes et al. (2024) is the source of this data. It explains the biomarkers (IRF
 PED, NSR, RPE), why volumes fall during treatment, and that second-treated eyes start with better
 vision. We used that for the "first-treated vs other eye" feature and to justify dropping failed scans.
 It does not contain a classification model, so model choice here is our own comparison.
+=======
+# retinal-oct-acuity-classifier
+End-to-end ophthalmology ML classification system (XGBoost + Streamlit GUI) for predicting visual acuity stages from longitudinal OCT retinal scans.
+>>>>>>> origin/main
